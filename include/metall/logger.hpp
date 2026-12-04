@@ -38,8 +38,11 @@ class logger {
   }
 
   /// \brief Log a message about errno
-  static void perror(const level lvl, const char* const file_name,
-                     const int line_no, const char* const message) noexcept {
+  /// \details Not inlined and cold, as metall_log. The body makes a
+  /// std::stringstream.
+  [[gnu::noinline, gnu::cold]] static void perror(
+      const level lvl, const char* const file_name, const int line_no,
+      const char* const message) noexcept {
     std::stringstream ss;
     ss << message << ": " << strerror(errno);
 
@@ -130,7 +133,13 @@ inline bool logger::abort_on_critical = true;
 #ifndef METALL_LOGGER_EXTERN_C
 #include <iostream>
 
-extern "C" inline void metall_log(metall_log_level lvl_, const char *file_name, size_t line_no, const char *message) {
+// Not inlined and cold. Metall logs from many error paths, and gcc inlines
+// these paths into the callers. An inlined copy of this body (a write to
+// std::cerr) at each call makes the callers very large, and gcc then needs
+// minutes to compile one of them.
+extern "C" [[gnu::noinline, gnu::cold]] inline void metall_log(
+    metall_log_level lvl_, const char* file_name, size_t line_no,
+    const char* message) {
   auto const lvl = static_cast<metall::logger::level>(lvl_);
 
   if (!metall::logger::log_level().should_log(lvl)) {
